@@ -1,0 +1,166 @@
+# Mass 后端通用配置：应用正常启动和维护模式都会先加载本文件。
+# 参数形式 ${NAME:default}：优先读取环境变量 NAME，未设置时使用 default；冒号后为空表示默认空值。
+# 配置属性对应 com.mass.config.MassProperties，框架配置由 Spring Boot 自动装配。
+# HTTP 服务配置。
+server:
+  # 后端 API 监听端口，默认 8080；可用 SERVER_PORT 环境变量覆盖。
+  port: ${SERVER_PORT:8080}
+  # 识别 Nginx 转发的 X-Forwarded-* 头，让应用获得原始请求的协议和地址。
+  forward-headers-strategy: framework
+# Spring Boot 基础组件配置。
+spring:
+  application:
+    # 应用名称，用于日志、监控指标及服务标识。
+    name: mass-service
+  output:
+    ansi:
+      # 控制台颜色：always 强制启用 ANSI，never 关闭，detect 自动检测；可用 MASS_LOG_ANSI 覆盖。
+      enabled: ${MASS_LOG_ANSI:always}
+  # MySQL 数据源；${环境变量:默认值} 表示优先读取环境变量，未设置时使用冒号后的本地默认值。
+  datasource:
+    # 数据库连接地址。连接时区与会话时区统一为 UTC，字符编码为 UTF-8；数据库 mass_quality 需要事先存在。
+    url: ${MASS_DB_URL:jdbc:mysql://localhost:3306/mass_quality?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8}
+    # 数据库登录用户名，可通过 MASS_DB_USERNAME 覆盖。
+    username: ${MASS_DB_USERNAME:root}
+    # 数据库登录密码，可通过 MASS_DB_PASSWORD 覆盖本地默认值。
+    password: ${MASS_DB_PASSWORD:Root@Pass159}
+    # HikariCP 数据库连接池。
+    hikari:
+      # 每个新连接执行的初始化 SQL：把 MySQL 会话时区设为 UTC，与业务时间存储约定一致。
+      connection-init-sql: "SET time_zone = '+00:00'"
+      # 连接池最多保留的数据库连接数；业务请求和后台任务共用该连接池。
+      maximum-pool-size: 10
+  data:
+    # Redis 用于登录 Token 会话、会话撤销代次和登录限流。
+    redis:
+      repositories:
+        # 关闭 Redis Repository 接口自动扫描；应用仍通过 StringRedisTemplate 正常使用 Redis。
+        enabled: false
+      # Redis 服务地址，默认连接本机。
+      host: ${MASS_REDIS_HOST:localhost}
+      # Redis 服务端口，默认 6379。
+      port: ${MASS_REDIS_PORT:6379}
+      # Redis 认证密码；本地服务未设置密码时可为空。
+      password: ${MASS_REDIS_PASSWORD:}
+      # Redis 命令的超时时间，3s 表示 3 秒。
+      timeout: 3s
+  # 数据库结构版本管理，迁移文件默认从 classpath:db/migration 扫描。
+  flyway:
+    # 应用启动时校验迁移历史，并按版本执行尚未应用的 SQL；首次初始化使用 V1__initial_schema.sql。
+    enabled: true
+    # 不自动把已有非空库登记为迁移基线；已有库应先核对表结构，再明确登记对应版本。
+    baseline-on-migrate: false
+  # HTTP 请求与响应的 JSON 映射规则。
+  jackson:
+    # JSON 时间处理的默认时区为 UTC；业务 DATE 日期仍使用 LocalDate，不做时区换算。
+    time-zone: UTC
+    # 默认省略值为 null 的字段；ApiResponse.data 单独强制保留，以保证已读等接口返回 data:null。
+    default-property-inclusion: non_null
+    deserialization:
+      # 请求 JSON 带有 DTO 未定义的字段时返回参数错误，避免字段拼写错误被忽略。
+      fail-on-unknown-properties: true
+# MyBatis-Plus 持久化配置，负责实体、Mapper 和自定义 SQL。
+mybatis-plus:
+  # 自定义 Mapper XML 的扫描位置；文件中的 namespace 必须对应 Mapper 接口全名。
+  mapper-locations: classpath*:/mappers/*.xml
+  configuration:
+    # 将数据库下划线字段映射为 Java 驼峰属性，例如 read_at 映射到 readAt。
+    map-underscore-to-camel-case: true
+    # 给空值参数使用 JDBC NULL 类型，使 nullable 字段能按预期写入空值。
+    jdbc-type-for-null: 'NULL'
+  global-config:
+    # 关闭 MyBatis-Plus 自己的启动横幅，不影响 Spring Boot 日志或横幅。
+    banner: false
+    db-config:
+      # 默认更新包含 null 字段，支持清空业务字段；实体上的字段策略可覆盖该默认规则。
+      update-strategy: always
+# Actuator 健康检查与 Micrometer/Prometheus 监控。
+management:
+  server:
+    # 管理端点只绑定本机回环地址；与业务 API 的监听地址分开。
+    address: 127.0.0.1
+    # 独立的管理端口，默认 8081，可通过 MASS_MANAGEMENT_PORT 覆盖。
+    port: ${MASS_MANAGEMENT_PORT:8081}
+  metrics:
+    distribution:
+      percentiles-histogram:
+        # 为 HTTP 请求耗时输出直方图，供 Prometheus 计算 P95 等延迟分位数。
+        http.server.requests: true
+  endpoints:
+    web:
+      exposure:
+        # 注册健康检查、应用信息和 Prometheus 端点；实际访问权限仍由 SecurityConfiguration 决定。
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # 不向健康检查调用方返回数据库、Redis 等组件的内部详细状态。
+      show-details: never
+# 运行时生成 OpenAPI 文档和 Swagger UI。
+springdoc:
+  api-docs:
+    # 是否提供 /v3/api-docs；设置 MASS_API_DOCS_ENABLED=true 后开启。
+    enabled: ${MASS_API_DOCS_ENABLED:false}
+  swagger-ui:
+    # 是否提供 /swagger-ui/index.html；与 OpenAPI 文档使用同一环境变量控制。
+    enabled: ${MASS_API_DOCS_ENABLED:false}
+# 本地默认使用彩色逐行文本日志。
+logging:
+  pattern:
+    # 文本日志级别旁显示请求 traceId；启动日志等无请求上下文时显示 none。
+    level: "%5p [traceId=%X{traceId:-none}]"
+  structured:
+    format:
+      # 留空时使用文本日志；显式设置 MASS_LOG_FORMAT=ecs 后切换为 ECS JSON，供日志采集使用。
+      console: "${MASS_LOG_FORMAT:}"
+# Mass 业务参数。带 ms 后缀的调度间隔以毫秒计，其余 Duration 支持 s、m、h 等单位。
+mass:
+  # Mass 会话和限流键的命名空间前缀，可用于隔离不同环境的 Redis 数据。
+  redis-key-prefix: ${MASS_REDIS_KEY_PREFIX:mass:}
+  # 审批超时阈值；提交时保存快照和截止时间，修改配置不追溯已提交批次。
+  approval-timeout: 6h
+  # 同一需求两次成功加急之间的最短间隔；后端通过事务和行锁校验，重提不会清空冷却时间。
+  urge-cooldown: 30s
+  # 一次登录 Token 的固定有效期；到期需重新登录，查询会话不会自动延长有效期。
+  session-ttl: ${MASS_SESSION_TTL:8h}
+  # 登录尝试次数的固定统计窗口。
+  login-window: 15m
+  # 每个账号在统计窗口内最多登录尝试次数，成功和失败都计数；IP 限额由服务按此值的 5 倍计算。
+  login-max-attempts: 10
+  # 浏览器 CORS 与 WebSocket Origin 的允许来源；多个来源用逗号分隔。
+  allowed-origins: ${MASS_ALLOWED_ORIGINS:http://localhost:3000}
+  # 审批超时扫描、Outbox 投递、组织同步的业务任务总开关；WebSocket 会话清理另按 session-scan-ms 运行。
+  jobs-enabled: ${MASS_JOBS_ENABLED:true}
+  # 审批超时扫描间隔，单位毫秒；30000 表示每轮完成后等待 30 秒再扫描。
+  overdue-scan-ms: 30000
+  # 实时通知 Outbox 投递扫描间隔，单位毫秒。
+  dispatch-scan-ms: 2000
+  # 检查并关闭会话已失效或用户已停用的 WebSocket 连接的间隔，单位毫秒；不是 Token 有效期。
+  session-scan-ms: 30000
+  # 每轮审批超时扫描或通知投递认领的最大条数。
+  job-batch-size: 200
+  # 一条实时投递任务最多尝试次数；耗尽后标记 FAILED，已落库的站内消息仍可通过 REST 查询。
+  delivery-max-attempts: 5
+  # 投递任务被工作者认领后的租约时长；进程中断后，过期租约允许其他工作者恢复任务。
+  delivery-lease: 30s
+  # 公司部门、用户、角色及产线映射的接入配置。
+  organization:
+    # 是否开启周期组织同步；单次 maintenance 同步命令不受此开关限制。
+    enabled: ${MASS_ORG_ENABLED:false}
+    # 公司组织网关的 HTTPS 地址；未配置快照文件时，由 HTTP 适配器调用。
+    url: ${MASS_ORG_URL:}
+    # 调用公司组织网关的 Bearer 凭据，与用户登录 Mass 获得的 Token 不同。
+    bearer-token: ${MASS_ORG_TOKEN:}
+    # 管理员提供的组织 JSON 快照路径；非空时优先使用文件适配器，格式见 docs/organization-contract.md。
+    snapshot-file: ${MASS_ORG_SNAPSHOT_FILE:}
+    # 稳定的数据源代码，与外部用户或部门 ID 一起组成身份唯一标识。
+    source-system: ${MASS_ORG_SOURCE:company}
+    # 周期组织同步间隔，单位毫秒；仅当组织同步开关与业务任务总开关都开启时执行。
+    sync-ms: 300000
+  # 允许加急的需求主状态；当前开发默认仅待审批，具体产品规则仍可按确认结果调整。
+  urge-statuses: [PENDING_APPROVAL]
+  # 加急需求在待审批列表中优先展示的有效时长；审批已超时的需求排序更靠前。
+  urge-pin-duration: 30m
+  # 是否允许批量驳回共用一个原因；关闭后需逐条传入驳回原因。
+  batch-shared-rejection-reason: true
+  # 评审不通过时是否强制填写说明；当前开发默认不强制，待产品规则确认。
+  review-note-required-on-failure: false

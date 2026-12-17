@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <!-- Maven POM 文件格式版本，不是项目业务版本。 -->
+  <modelVersion>4.0.0</modelVersion>
+  <!-- Spring Boot 父 POM：统一常用依赖版本、编译参数和 Maven 插件默认配置。 -->
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.5.16</version>
+    <!-- 父 POM 从 Maven 仓库解析，不尝试将父目录中的 POM 作为父项目。 -->
+    <relativePath/>
+  </parent>
+  <!-- 项目组织标识，与 artifactId、version 一起组成 Maven 坐标。 -->
+  <groupId>com.mass</groupId>
+  <!-- 后端工程和构建产物的名称。 -->
+  <artifactId>mass-service</artifactId>
+  <!-- 项目开发版本；SNAPSHOT 表示开发快照，生成的 JAR 文件名会包含此版本。 -->
+  <version>0.0.1-SNAPSHOT</version>
+  <!-- 供 IDEA、Maven 日志等展示的工程名称。 -->
+  <name>Mass Service</name>
+  <!-- 工程用途说明。 -->
+  <description>Mass 项目质量平台产品侧后端</description>
+  <!-- 集中维护本项目明确指定的 JDK 和第三方组件版本，其余依赖版本由 Spring Boot 父 POM 管理。 -->
+  <properties>
+    <!-- 编译目标使用 JDK 21，IDEA Project SDK 和 Maven Runner 也应选择 JDK 21。 -->
+    <java.version>21</java.version>
+    <!-- MyBatis-Plus 版本，供 Spring Boot 3 数据访问 Starter 引用。 -->
+    <mybatis-plus.version>3.5.16</mybatis-plus.version>
+    <!-- OpenAPI 与 Swagger UI 集成组件的版本。 -->
+    <springdoc.version>2.8.16</springdoc.version>
+  </properties>
+  <!-- 应用及测试依赖：未声明 scope 的依赖默认参与编译和运行。 -->
+  <dependencies>
+    <!-- REST/HTTP 基础组件：Spring MVC、JSON 转换与内嵌 Tomcat。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <!-- Jakarta Validation 参数校验，支持请求 DTO 的非空、长度和范围等约束。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <!-- 认证授权过滤器链，负责 Bearer Token 接入和接口权限控制。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <!-- Redis 连接与 StringRedisTemplate，用于会话、撤销代次和登录限流。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-redis</artifactId>
+    </dependency>
+    <!-- WebSocket 握手与服务端连接处理，推送客户端实时通知。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-websocket</artifactId>
+    </dependency>
+    <!-- 健康检查及运行指标管理端点。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <!-- MyBatis-Plus 与 Spring Boot 3 集成，提供实体 CRUD、Mapper 和 XML SQL 支持。 -->
+    <dependency>
+      <groupId>com.baomidou</groupId>
+      <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+      <version>${mybatis-plus.version}</version>
+    </dependency>
+    <!-- 数据库结构版本管理，启动时校验历史并执行待应用的 SQL 迁移。 -->
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+    </dependency>
+    <!-- Flyway 的 MySQL 数据库支持，与 flyway-core 配合使用。 -->
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-mysql</artifactId>
+    </dependency>
+    <!-- MySQL JDBC 驱动，供 HikariCP 和 MyBatis 在运行时建立数据库连接。 -->
+    <dependency>
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <!-- 只在运行时需要，不参与主代码编译。 -->
+      <scope>runtime</scope>
+    </dependency>
+    <!-- 编译期生成 getter、setter 和构造器等重复代码；运行时 JAR 在下方插件中排除此依赖。 -->
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <!-- 可选依赖：其他工程依赖本项目时不自动传递该依赖。 -->
+      <optional>true</optional>
+    </dependency>
+    <!-- 从 MVC 接口生成 OpenAPI 文档并提供 Swagger UI，实际开放由 application.yml 控制。 -->
+    <dependency>
+      <groupId>org.springdoc</groupId>
+      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+      <version>${springdoc.version}</version>
+    </dependency>
+    <!-- 把 HTTP 请求与通知投递等 Micrometer 指标暴露为 Prometheus 格式。 -->
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-registry-prometheus</artifactId>
+    </dependency>
+    <!-- 测试基础：JUnit Jupiter、Mockito、AssertJ 及 Spring Boot 测试上下文。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <!-- 仅参与测试编译和运行，不打包到正式应用。 -->
+      <scope>test</scope>
+    </dependency>
+    <!-- 认证、权限与 MockMvc 安全相关的测试支持。 -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-test</artifactId>
+      <!-- 仅参与测试编译和运行，不打包到正式应用。 -->
+      <scope>test</scope>
+    </dependency>
+    <!-- Testcontainers MySQL 测试容器，用真实 MySQL 验证 SQL、事务、约束和并发。 -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>mysql</artifactId>
+      <!-- 仅参与测试编译和运行，不打包到正式应用。 -->
+      <scope>test</scope>
+    </dependency>
+    <!-- Testcontainers 与 JUnit Jupiter 的测试生命周期集成。 -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <!-- 仅参与测试编译和运行，不打包到正式应用。 -->
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+  <!-- 构建插件：生成可执行 JAR，并配置集成测试生命周期。 -->
+  <build>
+    <plugins>
+      <!-- 将普通 JAR 重新打包为可用 java -jar 启动的 Spring Boot 可执行 JAR。 -->
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <!-- 打包时排除仅编译期使用的 Lombok。 -->
+          <excludes>
+            <exclude>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+            </exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+      <!-- 在 integration-test 阶段运行命名为 *IT 的集成测试，在 verify 阶段检查结果；单元测试由默认 Surefire 插件处理。 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.mass.mapper.RequirementQueryMapper">
+  <!-- 列表与总数复用同一段联表、数据权限和过滤条件，避免数量与页面范围不一致。 -->
+  <sql id="fromAndWhere">
+    <!-- actor 由后端认证上下文传入；这里计算固定角色标志，多角色按有权范围取并集。 -->
+    <bind name="isProduct" value="actor.has('PRODUCT_MANAGER')"/>
+    <bind name="isLeader" value="actor.has('PRODUCT_LEADER')"/>
+    <bind name="isDeveloper" value="actor.has('DEVELOPER')"/>
+    <bind name="isTester" value="actor.has('TESTER')"/>
+    FROM mass_requirement r
+    JOIN mass_requirement_submission s ON s.requirement_id = r.id AND s.submission_no = r.current_submission_no
+    <!-- 产品看本人需求；Leader 看当前批次指派给自己的需求；研发/测试从待评审起可见。 -->
+    WHERE (
+      (#{actor.userId} = r.applicant_user_id AND #{isProduct})
+      OR (#{actor.userId} = s.assigned_approver_user_id AND #{isLeader})
+      OR ((#{isDeveloper} OR #{isTester})
+        AND r.status IN ('PENDING_REVIEW','PENDING_RE_REVIEW','REVIEWED'))
+    )
+    <!-- 详情 ID、状态、产线和关键字过滤；所有值通过参数绑定传入。 -->
+    <if test="id != null">AND r.id = #{id}</if>
+    <if test="filter.status != null">AND r.status = #{filter.status}</if>
+    <if test="filter.productLineId != null">AND r.product_line_id = #{filter.productLineId}</if>
+    <if test="filter.keyword != null and filter.keyword != ''">
+      AND (LOCATE(#{filter.keyword}, r.title) &gt; 0 OR LOCATE(#{filter.keyword}, r.requirement_no) &gt; 0)
+    </if>
+    <if test='mode == "APPROVAL"'>
+      <!-- 审批待办只保留当前指派审批人尚未处理的当前提交批次。 -->
+      AND #{isLeader} AND s.assigned_approver_user_id = #{actor.userId}
+      AND r.status = 'PENDING_APPROVAL' AND s.decision = 'PENDING'
+    </if>
+    <if test='mode == "REVIEW"'>
+      <!-- 评审待办仅包括首次待评审和后续待再次评审，仍受上方数据可见范围限制。 -->
+      AND r.status IN ('PENDING_REVIEW','PENDING_RE_REVIEW')
+    </if>
+  </sql>
+  <!-- 对应 RequirementQueryMapper.list：分页查询当前用户可见的需求。 -->
+  <select id="list" resultType="com.mass.entity.Requirement">
+    SELECT r.* <include refid="fromAndWhere"/>
+    ORDER BY
+    <if test='mode == "APPROVAL"'>
+      <!-- 待审批列表优先显示超时项，其次是仍在置顶时长内的加急项；pinSince 由服务端配置计算。 -->
+      CASE WHEN s.approval_due_at &lt; #{now} THEN 0
+           WHEN r.last_urged_at &gt;= #{pinSince} THEN 1 ELSE 2 END ASC,
+    </if>
+    r.latest_submitted_at DESC, r.id DESC
+    <!-- pageSize/offset 由后端已校验的分页参数计算；相同提交时间用需求 ID 稳定排序。 -->
+    LIMIT #{filter.pageSize} OFFSET #{filter.offset}
+  </select>
+  <!-- 对应 RequirementQueryMapper.count：统计同一数据权限与过滤条件下的总条数。 -->
+  <select id="count" resultType="int">SELECT COUNT(*) <include refid="fromAndWhere"/></select>
+</mapper>

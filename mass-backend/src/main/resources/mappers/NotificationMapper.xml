@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.mass.mapper.NotificationMapper">
+  <!-- 将联表查询结果映射到通知 DTO；constructor 的列顺序对应 Java record 的构造参数。 -->
+  <!-- ID 在 Java 内仍为 Long，向前端输出字符串由全局 Jackson 配置负责。 -->
+  <resultMap id="notificationResponse" type="com.mass.dto.NotificationResponse">
+    <constructor>
+      <idArg column="notification_id" javaType="java.lang.Long"/>
+      <arg column="requirement_id" javaType="java.lang.Long"/>
+      <arg column="event_type" javaType="java.lang.String"/>
+      <arg column="title" javaType="java.lang.String"/>
+      <arg column="body" javaType="java.lang.String"/>
+      <arg column="created_at" javaType="java.time.Instant"/>
+      <arg column="is_read" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+  <!-- 对应 NotificationMapper.selectForRecipient：接收人由服务端会话确定，前端不能任意指定。 -->
+  <select id="selectForRecipient" resultMap="notificationResponse">
+    <!-- 关联业务事件取得需求 ID 与事件类型，read 标志仅从 read_at 推导，不会在查询时自动已读。 -->
+    SELECT n.id AS notification_id, e.requirement_id, e.event_type,
+           n.title, n.body, n.created_at, (n.read_at IS NOT NULL) AS is_read
+    FROM mass_notification n
+    JOIN mass_requirement_event e ON e.id = n.event_id
+    WHERE n.recipient_user_id = #{recipientUserId}
+    <!-- unread=true 时只取未读；未传或 false 时查询包含已读在内的历史。 -->
+    <if test="unread">AND n.read_at IS NULL</if>
+    <!-- 创建时间相同时用消息主键倒序稳定排序，支持最新一条补查及消息中心分页。 -->
+    ORDER BY n.created_at DESC, n.id DESC
+    LIMIT #{pageSize} OFFSET #{offset}
+  </select>
+</mapper>

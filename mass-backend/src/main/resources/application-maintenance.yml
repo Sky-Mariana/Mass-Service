@@ -1,0 +1,10 @@
+# 仅在显式启用 maintenance profile 时叠加到 application.yml。
+# 用于单次组织同步、账号密码设置、审批人迁移，命令示例见 README 的管理员维护章节。
+# 本文件只覆盖维护模式所需参数；数据库、Redis、Flyway 等仍继承通用配置。
+spring:
+  main:
+    # 维护模式不启动 HTTP/WebSocket 服务，只运行 AdministrativeMaintenanceCommand，命令执行后关闭应用。
+    web-application-type: none
+mass:
+  # 关闭审批超时扫描、通知投递和周期组织同步，避免一次维护命令同时运行后台业务任务。
+  jobs-enabled: false

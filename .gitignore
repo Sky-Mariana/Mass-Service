@@ -1,0 +1,7 @@
+.idea/
+target/
+.env
+*.log
+.DS_Store
+.mvn/repository/
+.mvn/wrapper/apache-maven-*/
